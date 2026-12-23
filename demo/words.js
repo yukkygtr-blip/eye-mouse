@@ -1,0 +1,43 @@
+// 画面に出る文字。lines は [scenes の時刻の名前, 字幕, 小さい字幕]。
+export const WORDS = {
+  ja: {
+    page: '視線マウス 説明動画', name: '視線マウス', lead: '目で動かして、<br>うなずいてクリック。',
+    camera: 'カメラに映るあなた（鏡と同じ向き）', legend: '見ている場所',
+    steps: [
+      { at: 'setup', n: '', title: '準備', lines: [['setup', 'start.bat をダブルクリックして始めます', 'カメラの付いた Windows の PC と、Python 3.10 以降が必要です']] },
+      { at: 'calibrate', n: 1, title: '最初に、視線を調整する', lines: [['calibrate', '画面に出る 9 個の点を、順に見つめます', '約 20 秒で終わり、結果は次回も使えます']] },
+      { at: 'live', n: 2, title: '見て、動かす', lines: [['live', '行きたい場所を見ると、カーソルが移動します', 'ただし、視線だけでは 2〜4 cm ほどずれることがあります']] },
+      { at: 'head', n: 3, title: '顔で、細かく合わせる', lines: [['head', 'ハートを見たら、カーソルが少しずれた所に来ました'], ['turn', '見たまま、顔を行きたい方向へ少し動かします', 'カーソルが、顔の動きに合わせてゆっくり動きます']] },
+      { at: 'nodding', n: 4, title: 'うなずいて、クリック', lines: [['nodding', '1 回うなずくと、左クリック', 'うなずき始める直前にカーソルがあった場所を押します']] },
+      { at: 'lost', n: 5, title: '見失ったら、中央に戻す', lines: [['lost', 'カーソルを見失ったら…'], ['keys', 'Ctrl と Alt を一緒に押して、離します', 'カーソルが画面の中央に戻ります']] },
+      { at: 'rest', n: 6, title: '休むときは、F9', lines: [['rest', 'F9 を押すと一時停止', '目や顔を動かしても、カーソルは動きません'], ['again', 'もう一度 F9 で再開', '普通のマウスを動かしたときも、そちらが優先されます']] },
+    ],
+    states: { gaze: '視線で移動中', fine: '微調整中（顔を少し動かす）', nod: 'うなずきを確認中', blink: '停止中（まばたき）', reset: '中央に戻しました', paused: '一時停止中（F9 で再開）', clicked: 'クリックしました' },
+    folders: ['写真', '書類', 'ごみ箱'], preparing: '準備しています…', download: '初回だけ、必要な部品をダウンロードします',
+    fast: '▶▶ 早送り', done: '調整が終わりました', album: '旅の写真',
+    tips: 'うまく使うコツ',
+    tip: [['明るい場所で', '顔の正面から光が当たるようにします'], ['50〜70 cm', '画面からこのくらい離れて座ります'],
+      ['ずれてきたら', '確認画面をクリックして C キーで、調整し直します'], ['終わるときは', '確認画面をクリックして Q キーを押します']],
+    note: 'CG による説明です。視線の推定は 2〜4 cm ほどずれ、程度は人や部屋の明るさによって変わります。<br>黄色い丸は説明のための表示で、実際の画面には出ません。カメラの映像は PC の中だけで処理します。<br>ナレーションは機械による合成音声（Supertonic 3）です。',
+  },
+  en: {
+    page: 'Eye Mouse demo', name: 'Eye Mouse', lead: 'Move with your eyes.<br>Click with a nod.',
+    camera: 'Your camera view (mirrored)', legend: 'Where you are looking',
+    steps: [
+      { at: 'setup', n: '', title: 'Getting started', lines: [['setup', 'Double-click start.bat to begin', 'You need a Windows PC with a webcam, and Python 3.10 or later']] },
+      { at: 'calibrate', n: 1, title: 'Calibrate your gaze', lines: [['calibrate', 'Look at each of the 9 dots as it appears', 'It takes about 20 seconds and is saved for next time']] },
+      { at: 'live', n: 2, title: 'Look to move', lines: [['live', 'Look where you want to go, and the cursor moves there', 'Gaze alone can be off by about 2–4 cm (1–1.5 in)']] },
+      { at: 'head', n: 3, title: 'Fine-tune with your head', lines: [['head', 'The cursor landed a little off from the heart'], ['turn', 'Keep looking, and turn your head slightly toward it', 'The cursor slowly follows your head']] },
+      { at: 'nodding', n: 4, title: 'Nod to click', lines: [['nodding', 'Nod once for a left click', 'It clicks where the cursor was just before you nodded']] },
+      { at: 'lost', n: 5, title: 'Lost the cursor? Re-center it', lines: [['lost', 'If you lose the cursor…'], ['keys', 'Press Ctrl and Alt together, then let go', 'The cursor returns to the center of the screen']] },
+      { at: 'rest', n: 6, title: 'Take a break with F9', lines: [['rest', 'Press F9 to pause', 'The cursor stays put, even if you move your eyes or head'], ['again', 'Press F9 again to resume', 'Your regular mouse always takes priority, too']] },
+    ],
+    states: { gaze: 'Moving to your gaze', fine: 'Fine-tuning (move your head)', nod: 'Checking for a nod', blink: 'Holding (blink)', reset: 'Back to center', paused: 'Paused (F9 to resume)', clicked: 'Clicked' },
+    folders: ['Photos', 'Documents', 'Trash'], preparing: 'Setting up…', download: 'Downloads what it needs, first time only',
+    fast: '▶▶ Sped up', done: 'Calibration complete', album: 'Travel photos',
+    tips: 'Tips for best results',
+    tip: [['Good lighting', 'Light your face from the front'], ['50–70 cm', 'Sit about this far (20–28 in) from the screen'],
+      ['If it drifts', 'Click the preview window, then press C to recalibrate'], ['To quit', 'Click the preview window, then press Q']],
+    note: 'This is a computer-generated illustration. Gaze estimates are off by about 2–4 cm, depending on the person and the lighting.<br>The yellow circle is only for this video. Camera images are processed only on your PC.<br>Press L in the tool to switch between English and Japanese. The narration is a machine-generated synthetic voice (Supertonic 3).',
+  },
+};

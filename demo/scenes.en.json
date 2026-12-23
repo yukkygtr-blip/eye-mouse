@@ -1,0 +1,23 @@
+{
+  "speed": 1.0,
+  "times": {
+    "setup": 5.2, "calibrate": 9.2, "live": 15.8, "head": 22.8, "turn": 26.5, "nodding": 31.6,
+    "lost": 37.0, "keys": 38.9, "rest": 45.2, "again": 51.5, "end": 55.5, "length": 65.8,
+    "nod": 32.9, "reset": 41.8, "pause": 47.3, "resume": 52.6
+  },
+  "blinks": [18.2, 21.8, 25.7, 30.9, 35.4, 38.7, 43.6, 49.4, 54.6],
+  "voice": [
+    { "id": "intro", "at": 0.7, "text": "Eye Mouse moves your cursor with your eyes. To click, just nod." },
+    { "id": "setup", "at": 5.6, "text": "First, double-click start dot bat." },
+    { "id": "cal", "at": 9.6, "text": "Next, calibrate your gaze. Look at each dot as it appears." },
+    { "id": "gaze", "at": 16.1, "text": "Look where you want to go, and the cursor moves there. Your gaze alone can be off by an inch or so." },
+    { "id": "miss", "at": 23.4, "text": "Here, the cursor landed a little off from the heart." },
+    { "id": "head", "at": 26.8, "text": "Keep looking at it, and turn your head slightly toward your target." },
+    { "id": "nod", "at": 31.9, "text": "To click, nod once. It clicks where the cursor was, just before you nodded." },
+    { "id": "lost", "at": 37.4, "text": "If you lose the cursor," },
+    { "id": "reset", "at": 39.1, "text": "press Control and Alt together, then let go. The cursor returns to the center of the screen." },
+    { "id": "pause", "at": 45.5, "text": "To take a break, press F nine. The cursor stays put, even if you move your eyes or head." },
+    { "id": "resume", "at": 51.8, "text": "Press it again to resume." },
+    { "id": "end", "at": 56.1, "text": "It works best in a bright room, fifty to seventy centimeters from the screen. If it starts to drift, press C to recalibrate." }
+  ]
+}

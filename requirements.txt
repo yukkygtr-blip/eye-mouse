@@ -1,0 +1,10 @@
+# 1.0 以降の mediapipe は利用状況を Google に送信するため、送信用の部品を含まない版に固定する
+mediapipe==0.10.32
+# 5.1 の Mac 版は macOS 15 以降でしか動かないため、Mac では macOS 13 から動く 5.0 を使う
+opencv-contrib-python==5.1.0.95; sys_platform != "darwin"
+opencv-contrib-python==5.0.0.93; sys_platform == "darwin"
+numpy>=2,<3
+pillow>=10
+pynput==1.8.2; sys_platform != "darwin"
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"
+certifi; sys_platform == "darwin"

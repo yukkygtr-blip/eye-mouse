@@ -1,0 +1,127 @@
+"""視線でカーソルを動かし、うなずきでクリックする。"""
+import argparse
+import sys
+from pathlib import Path
+from time import monotonic as now
+
+import language
+from config import Settings
+from controller import NORMAL_SPEED, SPEEDS, CursorController
+from devices import (AccessError, Camera, CameraError, Hotkeys, Pointer, may_control, screen_size, stay_awake,
+                     use_real_pixels)
+from gaze import GazeModel
+from language import text
+from tracker import FaceTracker, ModelError, ensure_model
+from ui import Preview, calibrate
+
+DATA_DIR = Path.home() / ".eye_mouse"
+
+
+def run(argv=None):
+    language.start(DATA_DIR / "language.txt")
+    parser = argparse.ArgumentParser(description=text("about"))
+    parser.add_argument("--camera", type=int, default=0, help=text("help_camera"))
+    parser.add_argument("--calibrate", action="store_true", help=text("help_calibrate"))
+    options = parser.parse_args(argv)
+    try:
+        return _start(options)
+    except (AccessError, CameraError, ModelError) as error:
+        print(f"\n{error}")
+        return 1
+    except KeyboardInterrupt:
+        return 0
+
+
+def _start(options):
+    use_real_pixels()
+    print(text("preparing"))
+    if not may_control():
+        raise AccessError(text("no_access"))
+    stay_awake()
+    model_path, calibration_path = DATA_DIR / "face_landmarker.task", DATA_DIR / "calibration.json"
+    ensure_model(model_path)
+    screen = screen_size()
+    camera = Camera(options.camera)
+    try:
+        tracker = FaceTracker(model_path)
+        try:
+            gaze_model = None if options.calibrate else GazeModel.load(calibration_path, screen)
+            if gaze_model is None:
+                gaze_model = calibrate(camera, tracker, screen)
+                if gaze_model is None:
+                    print(text("cancelled"))
+                    return 0
+                gaze_model.save(calibration_path)
+            print(text("started"))
+            _follow(camera, tracker, gaze_model, calibration_path, screen)
+            return 0
+        finally:
+            tracker.close()
+    finally:
+        camera.close()
+
+
+def _load_speed(path):
+    try:
+        saved = path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        saved = ""
+    return int(saved) if saved in map(str, SPEEDS) else NORMAL_SPEED
+
+
+def _save_speed(path, speed):
+    try:
+        path.write_text(str(speed), encoding="ascii")
+    except OSError:
+        pass    # 残せなくても、今回の速さは変わる
+
+
+def _follow(camera, tracker, gaze_model, calibration_path, screen):
+    pointer, hotkeys = Pointer(), Hotkeys()
+    control, preview = CursorController(Settings(), screen), Preview(screen)
+    speed_path = DATA_DIR / "speed.txt"
+    speed = _load_speed(speed_path)
+    control.set_speed(speed)
+    try:
+        while True:
+            frame, t = camera.read(), now()
+            if hotkeys.pause_pressed():
+                control.toggle_pause()
+            if hotkeys.reset_pressed():
+                control.reset_position()
+            if hotkeys.window_pressed():
+                preview.toggle()
+            sample = tracker.process(frame, t)
+            gaze = gaze_model.predict(sample.features) if sample else None
+            eyes_closed = sample is not None and gaze_model.eyes_closed(sample.features, sample.blink)
+            action = control.update(t, sample, gaze, eyes_closed, pointer.position())
+            if action.move is not None:
+                pointer.move(action.move)
+                control.note_position(pointer.position())
+            if action.click:
+                pointer.click()
+            command = preview.show(frame, sample, action.mode, action.click, t, speed)
+            if command == "quit":
+                return
+            if command == "language":
+                language.switch()
+            if command.isdigit():
+                speed = int(command)
+                control.set_speed(speed)
+                _save_speed(speed_path, speed)
+            if command == "calibrate":
+                preview.close()
+                adjusted = calibrate(camera, tracker, screen)
+                if adjusted is not None:
+                    gaze_model = adjusted
+                    gaze_model.save(calibration_path)
+                control = CursorController(Settings(), screen)
+                control.set_speed(speed)
+    finally:
+        preview.close()
+        hotkeys.close()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")
+    sys.exit(run())

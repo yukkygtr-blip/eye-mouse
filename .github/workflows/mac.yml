@@ -1,0 +1,33 @@
+# Runs the tests on a real Mac. Skipped while the repository is private, because Mac time is then charged.
+name: Tests on a Mac
+on:
+  push:
+    paths: [.github/workflows/mac.yml, "**.py", start.command, requirements.txt]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install with start.command and show the help
+        run: ./start.command --help
+      - name: Facts about this Mac
+        run: |
+          sw_vers; uname -m
+          .venv/bin/python -c "
+          import mac, Quartz
+          print('screen', mac.screen_size(), 'may control', Quartz.CGPreflightPostEventAccess(), 'may listen', Quartz.CGPreflightListenEventAccess(), 'camera', mac._camera_status(), 'language', mac.preferred_language())"
+      - name: Tests
+        run: |
+          .venv/bin/python -m pip install --quiet pytest
+          .venv/bin/python -X faulthandler -m pytest -rsfE -v -o faulthandler_timeout=60 -o faulthandler_exit_on_timeout=true --durations=8 -p no:cacheprovider
