@@ -1,4 +1,8 @@
 """窓を開かずに、キー操作の意味だけを確かめる。"""
+import csv
+import itertools
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
@@ -7,6 +11,7 @@ import language
 import ui
 from tests.test_gaze import POINTS, SCREEN, look_at
 from gaze import GazeModel
+from recorder import Recorder
 from tracker import FaceSample
 
 
@@ -254,3 +259,28 @@ def test_closed_eyes_give_an_explanation_instead_of_a_number(keys, monkeypatch, 
     monkeypatch.setattr(ui._AccuracyScreen, "explain", lambda *a: (keys.append(" "), original(*a))[1])
     assert ui.measure_accuracy(person, person, SCREEN, model, lambda *a: pytest.fail("no result")) is None
     assert language.text("acc_failed") in shown
+
+
+def test_every_moment_of_calibrating_and_measuring_can_be_recorded(keys, monkeypatch, model, tmp_path):
+    person, file = Person(monkeypatch), tmp_path / "details.csv"
+    clock = itertools.count()
+    monkeypatch.setattr(ui, "time", SimpleNamespace(monotonic=lambda: next(clock) * 0.05))
+    monkeypatch.setattr(ui._DotScreen, "MOVE_TIME", 0.12)
+    keys.append(" ")
+    confirm = ui._CalibrationScreen.confirm
+    monkeypatch.setattr(ui._CalibrationScreen, "confirm", lambda *a: (keys.append(" "), confirm(*a))[1])
+    assert ui.calibrate(person, person, SCREEN, Recorder(file)) is not None
+    keys.append(" ")
+    ui.measure_accuracy(person, person, SCREEN, model, lambda *a: keys.append(" "), Recorder(file))
+    rows = list(csv.DictReader(file.open(encoding="utf-8", newline="")))
+    spots = {(r["kind"], r["target_x"], r["target_y"]) for r in rows}
+    assert sum(kind == "calibration" for kind, *_ in spots) == 9
+    assert sum(kind == "accuracy" for kind, *_ in spots) == 24
+    assert [r["elapsed"] for r in rows[:3]] == ["0.050", "0.100", "0.150"]      # 目が点へ移っている間の分も残す
+
+
+def test_what_was_recorded_before_cancelling_is_kept(keys, monkeypatch, model, tmp_path):
+    person, file = Person(monkeypatch), tmp_path / "details.csv"
+    keys += [" ", 0, 0, "\x1b"]
+    assert ui.measure_accuracy(person, person, SCREEN, model, lambda *a: None, Recorder(file)) is None
+    assert len(file.read_text(encoding="utf-8").splitlines()) > 1

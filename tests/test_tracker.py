@@ -54,6 +54,12 @@ def test_iris_and_head_move_the_gaze_the_same_way():
     assert sample(pitch=10).features[1] > base[1] + 5
 
 
+def test_the_position_of_the_head_is_reported_as_the_user_sees_it():
+    matrix = np.eye(4)
+    matrix[:3, 3] = (-3, -5, -48)    # カメラの画像の左（利用者の右）、下、48 cm 先
+    assert make_sample(landmarks(), matrix, CALM, W, H).head == (3, 5, 48)
+
+
 def test_blink_is_the_average_of_both_eyes():
     assert sample().blink == pytest.approx(0.25)
 

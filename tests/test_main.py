@@ -25,6 +25,7 @@ class World:
         self.camera_dies_at = None
         self.calibrations = []       # 調整を求められるたびに返す値
         self.calibrated = self.measured = 0
+        self.recorders = []
         self.pause_at = ()
         self.reset_at = ()
         self.window_at = ()
@@ -78,12 +79,14 @@ def world(monkeypatch, tmp_path):
         def window_pressed(self): return w.count in w.window_at
         def close(self): pass
 
-    def fake_calibrate(camera, tracker, screen):
+    def fake_calibrate(camera, tracker, screen, recorder=None):
         w.calibrated += 1
+        w.recorders.append(recorder)
         return w.calibrations.pop(0)
 
-    def fake_measure(camera, tracker, screen, model, done):
+    def fake_measure(camera, tracker, screen, model, done, recorder=None):
         w.measured += 1
+        w.recorders.append(recorder)
         result = summarize([(p, [(p[0] + 100, p[1])] * 10, [False] * 10) for p in POINTS], Setup(SCREEN, 60.0, 34.0))
         done(result, Setup(SCREEN, 60.0, 34.0))
 
@@ -254,3 +257,11 @@ def test_a_result_that_cannot_be_saved_is_still_shown(world, monkeypatch, capsys
     assert main.run([]) == 0
     out = capsys.readouterr().out
     assert "p90" in out and "accuracy.csv" not in out
+
+
+def test_details_are_recorded_only_when_asked(world):
+    for argv, expected in (([], [None, None]), (["--record"], [world.file.parent / "details.csv"] * 2)):
+        world.count, world.recorders = 0, []
+        world.calibrations, world.keys = [make_model()], {10: "accuracy"}
+        assert main.run(["--calibrate", *argv]) == 0
+        assert [r and r.file for r in world.recorders] == expected

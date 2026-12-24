@@ -66,6 +66,7 @@ Click the preview window and press M to measure how far off the gaze estimate is
 - This measures only the gaze estimate. In use, you can correct what remains with your head.
 - The dots are not the 9 calibration dots. Their places and order change every time.
 - Each result is added as a line to `accuracy.csv` in the `.eye_mouse` folder, with the time since calibration. Measure again later to see when you need to recalibrate.
+- If you start the tool with `start.bat --record`, the numbers measured while you calibrate and measure (eye positions, eyelid opening, head direction and so on, but no pictures) are also kept, in `details.csv`. Use this to find out why the estimate is off.
 
 ## Troubleshooting
 
@@ -78,7 +79,7 @@ Click the preview window and press M to measure how far off the gaze estimate is
 
 ## Limitations
 
-- With an ordinary webcam, a gaze estimate is typically off by about 2–4 cm (1–1.5 in) on the screen. This is a general guideline, not a measurement of this tool. To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
+- The gaze estimate is not exact. In the author's setup (one person, 45 cm from the screen), the median error was 4–5 cm (1.6–2 in), and 90% of the dots were within 7–9 cm (2.8–3.5 in). To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
 - Only the main monitor is supported. Right-click, double-click, drag and scroll are not available.
 
 ## Privacy
@@ -87,7 +88,7 @@ Camera images are processed only on your PC. They are never saved or sent. The t
 
 MediaPipe, which detects your face, is fixed at version 0.10.32. **Please do not update it**: versions 1.0 and later send usage data to Google.
 
-The only things saved are your calibration, your accuracy results, your language and speed choices, and the face detection model, all in the `.eye_mouse` folder in your home folder (on Windows, `C:\Users\<your name>\.eye_mouse`).
+The only things saved are your calibration, your accuracy results, your language and speed choices, the face detection model and, only if you use `--record`, the measured numbers. They are all in the `.eye_mouse` folder in your home folder (on Windows, `C:\Users\<your name>\.eye_mouse`).
 
 ## Development
 

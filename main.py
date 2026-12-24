@@ -13,6 +13,7 @@ from devices import (AccessError, Camera, CameraError, Hotkeys, Pointer, may_con
                      use_real_pixels)
 from gaze import GazeModel
 from language import text
+from recorder import Recorder
 from tracker import FaceTracker, ModelError, ensure_model
 from ui import Preview, calibrate, measure_accuracy
 
@@ -24,6 +25,7 @@ def run(argv=None):
     parser = argparse.ArgumentParser(description=text("about"))
     parser.add_argument("--camera", type=int, default=0, help=text("help_camera"))
     parser.add_argument("--calibrate", action="store_true", help=text("help_calibrate"))
+    parser.add_argument("--record", action="store_true", help=text("help_record"))
     options = parser.parse_args(argv)
     try:
         return _start(options)
@@ -43,19 +45,20 @@ def _start(options):
     model_path, calibration_path = DATA_DIR / "face_landmarker.task", DATA_DIR / "calibration.json"
     ensure_model(model_path)
     screen = screen_size()
+    recorder = Recorder(DATA_DIR / "details.csv") if options.record else None
     camera = Camera(options.camera)
     try:
         tracker = FaceTracker(model_path)
         try:
             gaze_model = None if options.calibrate else GazeModel.load(calibration_path, screen)
             if gaze_model is None:
-                gaze_model = calibrate(camera, tracker, screen)
+                gaze_model = calibrate(camera, tracker, screen, recorder)
                 if gaze_model is None:
                     print(text("cancelled"))
                     return 0
                 gaze_model.save(calibration_path)
             print(text("started"))
-            _follow(camera, tracker, gaze_model, calibration_path, screen)
+            _follow(camera, tracker, gaze_model, calibration_path, screen, recorder)
             return 0
         finally:
             tracker.close()
@@ -89,7 +92,7 @@ def _report(result, setup, calibration_path):
         print(text("saved_accuracy", file=file))
 
 
-def _follow(camera, tracker, gaze_model, calibration_path, screen):
+def _follow(camera, tracker, gaze_model, calibration_path, screen, recorder=None):
     pointer, hotkeys = Pointer(), Hotkeys()
     control, preview = CursorController(Settings(), screen), Preview(screen)
     speed_path = DATA_DIR / "speed.txt"
@@ -124,14 +127,14 @@ def _follow(camera, tracker, gaze_model, calibration_path, screen):
                 _save_speed(speed_path, speed)
             if command == "calibrate":
                 preview.close()
-                adjusted = calibrate(camera, tracker, screen)
+                adjusted = calibrate(camera, tracker, screen, recorder)
                 if adjusted is not None:
                     gaze_model = adjusted
                     gaze_model.save(calibration_path)
             if command == "accuracy":
                 preview.close()
                 measure_accuracy(camera, tracker, screen, gaze_model,
-                                 lambda result, setup: _report(result, setup, calibration_path))
+                                 lambda result, setup: _report(result, setup, calibration_path), recorder)
             if command in ("calibrate", "accuracy"):
                 control = CursorController(Settings(), screen)
                 control.set_speed(speed)

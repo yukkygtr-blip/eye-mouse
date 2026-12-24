@@ -88,7 +88,8 @@ class _DotScreen:
     LOOK_TIME = 1.1     # 1 つの点を計測する時間
     ENOUGH = 8          # 1 つの点に必要な計測の数
 
-    def __init__(self, camera, tracker, screen):
+    def __init__(self, camera, tracker, screen, recorder=None):
+        self.recorder = recorder
         self.camera, self.tracker = camera, tracker
         self.screen = screen
         self.left, self.top, self.width, self.height = 0, 0, *screen
@@ -175,6 +176,8 @@ class _DotScreen:
             _, sample, t = self.measure()
             if sample is not None and last is not None:
                 elapsed += min(t - last, 0.2)    # 顔が見えない間は、時間を進めない
+                if self.recorder:
+                    self.recorder.add(self.KIND, self.on_screen(point), elapsed, sample)
                 if elapsed >= self.MOVE_TIME:
                     features.append(sample.features)
                     blink.append(sample.blink)
@@ -194,14 +197,18 @@ class _DotScreen:
     def collect(self, count):
         """点を順に見つめてもらい、点ごとの (画面での位置, 計測値, まばたきの値) を返す。中止なら None。"""
         seen = []
-        for i in range(count):
-            self.fit()
-            point = self.points()[i]
-            watched = self.watch(point)
-            if watched is None:
-                return None
-            seen.append((self.on_screen(point), *watched))
-        return seen
+        try:
+            for i in range(count):
+                self.fit()
+                point = self.points()[i]
+                watched = self.watch(point)
+                if watched is None:
+                    return None
+                seen.append((self.on_screen(point), *watched))
+            return seen
+        finally:
+            if self.recorder:
+                self.recorder.save()
 
     def answer(self, image, choices):
         """結果の画面を出したまま、choices のどれかのキーが押されるのを待つ。"""
@@ -213,7 +220,7 @@ class _DotScreen:
 
 
 class _CalibrationScreen(_DotScreen):
-    WINDOW = "Eye Mouse - Calibration"
+    WINDOW, KIND = "Eye Mouse - Calibration", "calibration"
     MARGIN = 0.08       # 点を置く位置の、画面の端からの割合
 
     def opening(self):
@@ -252,9 +259,9 @@ class _CalibrationScreen(_DotScreen):
         return None
 
 
-def calibrate(camera, tracker, screen):
+def calibrate(camera, tracker, screen, recorder=None):
     """9 点を見つめてもらって、視線の推定を調整する。中止されたら None。"""
-    window = _CalibrationScreen(camera, tracker, screen)
+    window = _CalibrationScreen(camera, tracker, screen, recorder)
     try:
         return window.run()
     finally:
@@ -262,11 +269,11 @@ def calibrate(camera, tracker, screen):
 
 
 class _AccuracyScreen(_DotScreen):
-    WINDOW = "Eye Mouse - Accuracy"
+    WINDOW, KIND = "Eye Mouse - Accuracy", "accuracy"
     DISTANCE, SCREEN_WIDTH = 60, 34.0    # 最初に示す値（cm）。横幅は、OS に聞いてもわからないときだけ使う
 
-    def __init__(self, camera, tracker, screen, model):
-        super().__init__(camera, tracker, screen)
+    def __init__(self, camera, tracker, screen, model, recorder=None):
+        super().__init__(camera, tracker, screen, recorder)
         self.model = model
         self.distance, self.cm = self.DISTANCE, screen_width_cm() or self.SCREEN_WIDTH
         self.spots = []
@@ -327,9 +334,9 @@ class _AccuracyScreen(_DotScreen):
         return None
 
 
-def measure_accuracy(camera, tracker, screen, model, done):
+def measure_accuracy(camera, tracker, screen, model, done, recorder=None):
     """24 の点を見つめてもらって、視線の推定のずれを測る。測れるたびに done(結果, 条件) を呼ぶ。"""
-    window = _AccuracyScreen(camera, tracker, screen, model)
+    window = _AccuracyScreen(camera, tracker, screen, model, recorder)
     try:
         return window.run(done)
     finally:
