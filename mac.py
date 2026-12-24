@@ -114,6 +114,12 @@ def screen_size():
     return int(size.width), int(size.height)
 
 
+def screen_width_cm():
+    """画面の実際の横幅。わからなければ 0。"""
+    q = _quartz()
+    return q.CGDisplayScreenSize(q.CGMainDisplayID()).width / 10
+
+
 def window_area(title, screen):
     """窓の中身が、画面のどこに表示されているか（左、上、幅、高さ）。"""
     for window in _app().windows():

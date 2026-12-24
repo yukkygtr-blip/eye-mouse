@@ -6,6 +6,7 @@ import pytest
 import devices
 import language
 import main
+from accuracy import Setup, summarize
 from devices import Camera, CameraError
 from gaze import GazeModel
 from tests.test_gaze import POINTS, SCREEN, look_at
@@ -23,7 +24,7 @@ class World:
         self.frames = 60
         self.camera_dies_at = None
         self.calibrations = []       # 調整を求められるたびに返す値
-        self.calibrated = 0
+        self.calibrated = self.measured = 0
         self.pause_at = ()
         self.reset_at = ()
         self.window_at = ()
@@ -81,7 +82,12 @@ def world(monkeypatch, tmp_path):
         w.calibrated += 1
         return w.calibrations.pop(0)
 
-    for name, value in dict(Camera=FakeCamera, FaceTracker=FakeTracker, Pointer=FakePointer, Preview=FakePreview,
+    def fake_measure(camera, tracker, screen, model, done):
+        w.measured += 1
+        result = summarize([(p, [(p[0] + 100, p[1])] * 10, [False] * 10) for p in POINTS], Setup(SCREEN, 60.0, 34.0))
+        done(result, Setup(SCREEN, 60.0, 34.0))
+
+    for name, value in dict(measure_accuracy=fake_measure, Camera=FakeCamera, FaceTracker=FakeTracker, Pointer=FakePointer, Preview=FakePreview,
                             Hotkeys=FakeHotkeys, may_control=lambda: w.allowed, stay_awake=lambda: None, calibrate=fake_calibrate, ensure_model=lambda path: None,
                             screen_size=lambda: SCREEN, now=lambda: next(clock) / 30, DATA_DIR=tmp_path).items():
         monkeypatch.setattr(main, name, value)
@@ -225,3 +231,26 @@ def test_a_missing_permission_is_explained_before_the_calibration(world, monkeyp
     assert main.run([]) == 1
     assert world.calibrated == 0
     assert "アクセシビリティ" in capsys.readouterr().out
+
+
+def test_the_accuracy_can_be_measured_while_running_and_is_kept(world, capsys):
+    make_model().save(world.file)
+    before = world.file.read_bytes()
+    world.keys = {10: "accuracy", 20: "accuracy"}
+    assert main.run([]) == 0
+    assert world.measured == 2
+    rows = (world.file.parent / "accuracy.csv").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 3
+    out = capsys.readouterr().out
+    assert "p90" in out and "accuracy.csv" in out
+    assert world.file.read_bytes() == before
+    assert np.abs(np.array(world.position) - world.looking_at).max() < 60      # 測ったあとも、カーソルは視線に付いていく
+
+
+def test_a_result_that_cannot_be_saved_is_still_shown(world, monkeypatch, capsys):
+    make_model().save(world.file)
+    monkeypatch.setattr(main, "save_accuracy", lambda *a: False)
+    world.keys = {10: "accuracy"}
+    assert main.run([]) == 0
+    out = capsys.readouterr().out
+    assert "p90" in out and "accuracy.csv" not in out

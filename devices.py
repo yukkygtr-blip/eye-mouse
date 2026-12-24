@@ -8,11 +8,11 @@ from language import text
 
 WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 if MAC:
-    from mac import (Hotkeys, Pointer, may_control, screen_size, show_app, stay_awake, use_real_pixels, wait_for_camera,
-                     window_area)
+    from mac import (Hotkeys, Pointer, may_control, screen_size, screen_width_cm, show_app, stay_awake, use_real_pixels,
+                     wait_for_camera, window_area)
 else:
-    from windows import (Hotkeys, Pointer, may_control, screen_size, show_app, stay_awake, use_real_pixels, wait_for_camera,
-                         window_area)
+    from windows import (Hotkeys, Pointer, may_control, screen_size, screen_width_cm, show_app, stay_awake, use_real_pixels,
+                         wait_for_camera, window_area)
 
 
 class CameraError(Exception):

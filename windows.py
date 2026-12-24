@@ -60,6 +60,20 @@ def screen_size():
     return screen.width_in_pixels, screen.height_in_pixels
 
 
+def screen_width_cm():
+    """画面の実際の横幅。わからなければ 0。"""
+    if WINDOWS:
+        import ctypes
+        user32, gdi32 = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+        user32.GetDC.restype = ctypes.c_void_p
+        context = ctypes.c_void_p(user32.GetDC(None))
+        millimeters = gdi32.GetDeviceCaps(context, 4)    # HORZSIZE
+        user32.ReleaseDC(None, context)
+        return millimeters / 10
+    from Xlib import display
+    return display.Display().screen().width_in_mms / 10
+
+
 def window_area(title, screen):
     return (0, 0, *screen)
 

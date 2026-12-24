@@ -5,6 +5,9 @@ import pytest
 
 import language
 import ui
+from tests.test_gaze import POINTS, SCREEN, look_at
+from gaze import GazeModel
+from tracker import FaceSample
 
 
 @pytest.fixture
@@ -14,11 +17,16 @@ def keys(monkeypatch):
     for name in ("namedWindow", "moveWindow", "resizeWindow", "setWindowProperty", "setMouseCallback", "imshow", "destroyWindow"):
         monkeypatch.setattr(cv2, name, lambda *a: None)
     monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: 1.0)
-    monkeypatch.setattr(cv2, "waitKey", lambda ms: ord(pressed.pop(0)) if pressed else -1)
+    def wait(ms):
+        key = pressed.pop(0) if pressed else -1
+        return ord(key) if isinstance(key, str) else key
+
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: wait(ms) & 0xFF)
+    monkeypatch.setattr(cv2, "waitKeyEx", wait)
     return pressed
 
 
-@pytest.mark.parametrize("key, meaning", [("l", "language"), ("L", "language"), ("c", "calibrate"), ("q", "quit"), ("x", ""),
+@pytest.mark.parametrize("key, meaning", [("l", "language"), ("L", "language"), ("c", "calibrate"), ("m", "accuracy"), ("M", "accuracy"), ("q", "quit"), ("x", ""),
                                           ("1", "1"), ("9", "9"), ("0", "")])
 def test_keys_of_the_preview(keys, key, meaning):
     keys.append(key)
@@ -148,3 +156,101 @@ def test_hiding_the_window_gives_the_keyboard_back_to_the_other_app(windows, mon
     preview.toggle()
     preview.toggle()
     assert shown == [False, True]
+
+
+# --- 精度の測定 ---
+
+class Person:
+    """画面に出ている点を、いつも (dx, dy) px ずれて見ている人。"""
+
+    def __init__(self, monkeypatch, dx=0.0, dy=0.0):
+        self.spot, self.frames = (0, 0), 0
+        self.gap = (dx, dy)
+        watch = ui._DotScreen.watch
+        monkeypatch.setattr(ui._DotScreen, "watch", lambda window, point: (self.look(window, point), watch(window, point))[1])
+        monkeypatch.setattr(ui._DotScreen, "MOVE_TIME", 0.0)
+        monkeypatch.setattr(ui._DotScreen, "ENOUGH", 1)
+        monkeypatch.setattr(ui._DotScreen, "LOOK_TIME", 1e-9)
+        monkeypatch.setattr(ui, "screen_width_cm", lambda: 34.0)
+
+    def look(self, window, point):
+        self.spot = window.on_screen(point)
+
+    def read(self):
+        self.frames += 1
+        return np.zeros((72, 128, 3), np.uint8)
+
+    def process(self, frame, t):
+        features = look_at(self.spot[0] + self.gap[0], self.spot[1] + self.gap[1], n=1)[0]
+        return FaceSample(features, 0.0, 0.0, 0.2, np.zeros((10, 2)))
+
+
+@pytest.fixture
+def model():
+    return GazeModel.fit(POINTS, [look_at(*p) for p in POINTS], [np.full(30, 0.2)] * 9, SCREEN)
+
+
+def test_the_measured_error_is_the_real_error(keys, monkeypatch, model):
+    person = Person(monkeypatch, dx=113)       # 2 cm
+    keys.append(" ")
+    done = lambda *a: keys.append(" ")
+    result, setup = ui.measure_accuracy(person, person, SCREEN, model, done)
+    assert result.measured == 24
+    assert result.median_cm == pytest.approx(2.0, abs=0.5)
+    assert result.median_deg == pytest.approx(1.9, abs=0.5)
+    assert (setup.distance, setup.width) == (60, 34.0)
+
+
+@pytest.mark.parametrize("up, right", [(0x260000, 0x270000), (65362, 65363), (0x100000 + 65362, 0x100000 + 65363), (63232, 63235)])
+def test_the_distance_and_the_screen_width_are_set_with_the_arrow_keys(keys, monkeypatch, model, up, right):
+    """矢印キーの番号は、Windows、Linux、Mac で違う。"""
+    person = Person(monkeypatch)
+    keys += [up, up, right, " "]
+    _, setup = ui.measure_accuracy(person, person, SCREEN, model, lambda *a: keys.append(" "))
+    assert (setup.distance, setup.width) == (62, 35.0)
+
+
+def test_the_distance_stays_within_reason(keys, monkeypatch, model):
+    person = Person(monkeypatch)
+    keys += [0x280000] * 45 + [0x250000] * 30 + [" "]
+    _, setup = ui.measure_accuracy(person, person, SCREEN, model, lambda *a: keys.append(" "))
+    assert setup.distance >= 20 and setup.width >= 10
+
+
+def test_an_unknown_screen_size_starts_from_a_common_one(keys, monkeypatch, model):
+    person = Person(monkeypatch)
+    monkeypatch.setattr(ui, "screen_width_cm", lambda: 0.0)
+    keys.append(" ")
+    _, setup = ui.measure_accuracy(person, person, SCREEN, model, lambda *a: keys.append(" "))
+    assert setup.width == 34.0
+
+
+def test_measuring_can_be_cancelled(keys, monkeypatch, model):
+    person = Person(monkeypatch)
+    keys.append("\x1b")
+    assert ui.measure_accuracy(person, person, SCREEN, model, lambda *a: pytest.fail("no result")) is None
+
+
+def test_measuring_can_be_repeated(keys, monkeypatch, model):
+    person, results = Person(monkeypatch), []
+
+    def done(result, setup):
+        results.append(result)
+        keys.extend("r " if len(results) == 1 else " ")      # R でもう一度、最初の画面でスペース
+
+    keys.append(" ")
+    ui.measure_accuracy(person, person, SCREEN, model, done)
+    assert len(results) == 2
+
+
+def test_closed_eyes_give_an_explanation_instead_of_a_number(keys, monkeypatch, model):
+    person = Person(monkeypatch)
+    monkeypatch.setattr(model, "eyes_closed", lambda features, blink: True)
+    shown = []
+    draw = ui.draw_text
+    monkeypatch.setattr(ui, "draw_text", lambda image, words, *a, **k: (shown.append(words), draw(image, words, *a, **k)))
+    keys.append(" ")
+    original = ui._AccuracyScreen.explain
+    monkeypatch.setattr(ui._AccuracyScreen, "explain", lambda *a: (keys.append(" "), original(*a))[1])
+    assert ui.measure_accuracy(person, person, SCREEN, model, lambda *a: pytest.fail("no result")) is None
+    assert language.text("acc_failed") in shown

@@ -12,6 +12,7 @@ import language
 import ui
 
 JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龠、。「」（）　]")
+VALUES = dict(share=100, speed=9, error="", count=24, measured=24, distance=100, width=100, degrees=20.55, cm=20.55, file="accuracy.csv")
 system_language = language.system_language      # conftest が差し替える前の、本物
 
 
@@ -96,7 +97,7 @@ def test_texts_fit_the_preview_window(monkeypatch, pc, lang):
     room = (ui.Preview.WIDTH - 20) * 0.95       # 文字の幅は Windows のフォントと少し違うため、余裕を見る
     for key in ui.Preview.COLORS:
         assert ui._text_mask(language.text(key), 18).shape[1] <= room, key
-    for key in ("keys_1", "keys_2", "keys_3"):
+    for key in ("keys_1", "keys_2", "keys_3", "keys_4"):
         assert ui._text_mask(language.text(key, speed=9), 14).shape[1] <= room, key
 
 
@@ -104,9 +105,9 @@ def test_texts_fit_the_preview_window(monkeypatch, pc, lang):
 @pytest.mark.parametrize("width, height", [(1920, 1080), (1366, 768), (1280, 1024), (1280, 720)])
 def test_texts_fit_the_calibration_screen(monkeypatch, pc, lang, width, height):
     monkeypatch.setattr(language, "_current", lang)
-    for key, text in language.TEXTS[lang].items():
-        if key.startswith("cal_"):
-            assert ui._text_mask(text.replace("{share}", "100"), max(18, height // 36)).shape[1] <= width * 0.95, key
+    for key in language.TEXTS[lang]:
+        if key.startswith(("cal_", "acc_")):
+            assert ui._text_mask(language.text(key, **VALUES), max(18, height // 36)).shape[1] <= width * 0.95, key
 
 
 @pytest.mark.parametrize("lang", ["ja", "en"])
@@ -114,7 +115,7 @@ def test_a_mac_user_is_not_told_about_windows(monkeypatch, lang):
     monkeypatch.setattr(language, "MAC", True)
     monkeypatch.setattr(language, "_current", lang)
     for key in language.TEXTS[lang]:
-        words = language.text(key, share=1, speed=5, error="")
+        words = language.text(key, **VALUES)
         assert not re.search(r"Windows|start\.bat|Ctrl|Alt", words), key
 
 

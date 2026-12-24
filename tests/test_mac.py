@@ -33,6 +33,7 @@ class Quartz:
     def CGEventSourceCounterForEventType(self, state, kind): return self.typed
     def CGMainDisplayID(self): return 1
     def CGDisplayBounds(self, display): return N(size=N(width=1512.0, height=982.0))
+    def CGDisplayScreenSize(self, display): return N(width=302.0, height=196.0)      # mm
     def CGPreflightPostEventAccess(self): return self.allowed
 
     def CGRequestPostEventAccess(self):
@@ -146,6 +147,7 @@ def test_other_shortcuts_with_control_and_option_do_nothing(quartz, keys, extra)
 
 def test_screen_size_and_permission(quartz):
     assert mac.screen_size() == (1512, 982)
+    assert mac.screen_width_cm() == 30.2
     assert mac.may_control() and quartz.asked == 0
     quartz.allowed = False
     assert not mac.may_control() and quartz.asked == 1

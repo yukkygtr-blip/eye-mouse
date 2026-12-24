@@ -1,4 +1,4 @@
-"""調整の画面と、確認用の小さな窓。"""
+"""調整と精度の測定の画面と、確認用の小さな窓。"""
 import glob
 import os
 import time
@@ -8,9 +8,10 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import accuracy
 import language
 from controller import SPEEDS
-from devices import MAC, show_app, window_area
+from devices import MAC, screen_width_cm, show_app, window_area
 from gaze import GazeModel
 from language import text
 
@@ -18,7 +19,11 @@ BACK, WHITE, GRAY = (32, 28, 26), (245, 245, 245), (150, 150, 150)
 GREEN, YELLOW, RED, BLUE = (120, 220, 120), (80, 210, 250), (90, 90, 240), (240, 190, 90)    # OpenCV の色は BGR
 SPACE, ESC = 32, 27
 LANGUAGE_KEYS = (ord("l"), ord("L"))
+AGAIN_KEYS = (ord("r"), ord("R"))
 SPEED_KEYS = [ord(str(level)) for level in SPEEDS]
+# 矢印キーの番号（Windows、Linux、Mac の順）と、その向き（右、上）
+ARROWS = {code: way for codes, way in (((0x260000, 65362, 63232), (0, 1)), ((0x280000, 65364, 63233), (0, -1)),
+                                       ((0x250000, 65361, 63234), (-1, 0)), ((0x270000, 65363, 63235), (1, 0))) for code in codes}
 
 
 @lru_cache
@@ -76,9 +81,9 @@ def _camera_view(frame, sample, width):
     return view
 
 
-class _CalibrationScreen:
-    WINDOW = "Eye Mouse - Calibration"
-    MARGIN = 0.08       # 点を置く位置の、画面の端からの割合
+class _DotScreen:
+    """全画面に点を 1 つずつ出し、それを見つめている間の計測値を集める。"""
+
     MOVE_TIME = 0.9     # 点が移ってから、計測を始めるまで
     LOOK_TIME = 1.1     # 1 つの点を計測する時間
     ENOUGH = 8          # 1 つの点に必要な計測の数
@@ -89,6 +94,7 @@ class _CalibrationScreen:
         self.left, self.top, self.width, self.height = 0, 0, *screen
         self.size = max(18, self.height // 36)
         self.clicked = False
+        self.arrow = (0, 0)
         cv2.namedWindow(self.WINDOW, cv2.WINDOW_NORMAL)
         # 全画面は窓のあるモニターで開くため、先に主モニターへ移しておく
         cv2.moveWindow(self.WINDOW, 0, 0)
@@ -122,7 +128,9 @@ class _CalibrationScreen:
     def show(self, image):
         """押されたキーを返す。クリックはスペースキーと同じ扱い。窓を閉じたら中止とみなす。"""
         cv2.imshow(self.WINDOW, image)
-        key = cv2.waitKey(1) & 0xFF
+        code = cv2.waitKeyEx(1)
+        self.arrow = ARROWS.get(code) or ARROWS.get(code & 0xFFFF) or (0, 0)    # Linux では、上の桁に修飾キーが入る
+        key = 0 if any(self.arrow) else code & 0xFF
         if self.clicked:
             self.clicked, key = False, SPACE
         if _closed(self.WINDOW):
@@ -138,11 +146,7 @@ class _CalibrationScreen:
             frame, sample, _ = self.measure()
             self.fit()
             image = self.canvas()
-            self.lines(image, int(self.height * 0.12), [
-                (text("cal_title"), WHITE),
-                (text("cal_what"), WHITE),
-                (text("cal_how"), GRAY),
-            ])
+            self.lines(image, int(self.height * 0.12), self.opening())
             view = _camera_view(frame, sample, min(480, self.width // 3))
             x, y = (self.width - view.shape[1]) // 2, int(self.height * 0.36)
             view = view[:self.height - y]
@@ -159,12 +163,10 @@ class _CalibrationScreen:
                 language.switch()
             if key == SPACE and found:
                 return True
+            self.adjust(*self.arrow)
 
-    def points(self):
-        near, far = self.MARGIN, 1 - self.MARGIN
-        rows = [[(x, y) for x in (near, 0.5, far)] for y in (near, 0.5, far)]
-        rows[1].reverse()    # 視線の移動が短くなるよう、折り返しながら進む
-        return [(x * self.width, y * self.height) for row in rows for x, y in row]
+    def adjust(self, right, up):
+        """最初の画面で矢印キーが押されたとき。"""
 
     def watch(self, point):
         """1 つの点を見つめてもらい、計測値とまばたきの値を返す。中止なら None。"""
@@ -189,36 +191,59 @@ class _CalibrationScreen:
                 return None
         return features, blink
 
+    def collect(self, count):
+        """点を順に見つめてもらい、点ごとの (画面での位置, 計測値, まばたきの値) を返す。中止なら None。"""
+        seen = []
+        for i in range(count):
+            self.fit()
+            point = self.points()[i]
+            watched = self.watch(point)
+            if watched is None:
+                return None
+            seen.append((self.on_screen(point), *watched))
+        return seen
+
+    def answer(self, image, choices):
+        """結果の画面を出したまま、choices のどれかのキーが押されるのを待つ。"""
+        while True:
+            self.camera.read()    # 古い映像をためない
+            key = self.show(image)
+            if key in choices:
+                return key
+
+
+class _CalibrationScreen(_DotScreen):
+    WINDOW = "Eye Mouse - Calibration"
+    MARGIN = 0.08       # 点を置く位置の、画面の端からの割合
+
+    def opening(self):
+        return [(text("cal_title"), WHITE), (text("cal_what"), WHITE), (text("cal_how"), GRAY)]
+
+    def points(self):
+        near, far = self.MARGIN, 1 - self.MARGIN
+        rows = [[(x, y) for x in (near, 0.5, far)] for y in (near, 0.5, far)]
+        rows[1].reverse()    # 視線の移動が短くなるよう、折り返しながら進む
+        return [(x * self.width, y * self.height) for row in rows for x, y in row]
+
     def confirm(self, model):
         """結果を示す。True = 使う、False = やり直す、None = 中止。"""
         share = model.error / self.screen[0]
         good = share < 0.12
-        while True:
-            self.camera.read()    # 古い映像をためない
-            image = self.canvas()
-            self.lines(image, int(self.height * 0.36), [
-                (text("cal_done"), WHITE),
-                (text("cal_error", share=round(share * 100)), GREEN if good else YELLOW),
-                (text("cal_good" if good else "cal_poor"), GRAY),
-                (text("cal_use"), WHITE),
-            ])
-            key = self.show(image)
-            if key in (SPACE, ESC, ord("r"), ord("R")):
-                return {SPACE: True, ESC: None}.get(key, False)
+        image = self.canvas()
+        self.lines(image, int(self.height * 0.36), [
+            (text("cal_done"), WHITE),
+            (text("cal_error", share=round(share * 100)), GREEN if good else YELLOW),
+            (text("cal_good" if good else "cal_poor"), GRAY),
+            (text("cal_use"), WHITE),
+        ])
+        return {SPACE: True, ESC: None}.get(self.answer(image, (SPACE, ESC, *AGAIN_KEYS)), False)
 
     def run(self):
         while self.introduce():
-            points, samples, blink = [], [], []
-            for i in range(9):
-                self.fit()
-                point = self.points()[i]
-                watched = self.watch(point)
-                if watched is None:
-                    return None
-                points.append(self.on_screen(point))
-                samples.append(watched[0])
-                blink.append(watched[1])
-            model = GazeModel.fit(points, samples, blink, self.screen)
+            seen = self.collect(9)
+            if seen is None:
+                return None
+            model = GazeModel.fit(*zip(*seen), self.screen)
             answer = self.confirm(model)
             if answer is None:
                 return None
@@ -236,10 +261,85 @@ def calibrate(camera, tracker, screen):
         _close_window(window.WINDOW)
 
 
+class _AccuracyScreen(_DotScreen):
+    WINDOW = "Eye Mouse - Accuracy"
+    DISTANCE, SCREEN_WIDTH = 60, 34.0    # 最初に示す値（cm）。横幅は、OS に聞いてもわからないときだけ使う
+
+    def __init__(self, camera, tracker, screen, model):
+        super().__init__(camera, tracker, screen)
+        self.model = model
+        self.distance, self.cm = self.DISTANCE, screen_width_cm() or self.SCREEN_WIDTH
+        self.spots = []
+
+    def opening(self):
+        return [(text("acc_title"), WHITE), (text("acc_what", count=accuracy.COUNT), WHITE),
+                (text("acc_setup", distance=self.distance, width=self.cm), YELLOW), (text("acc_how"), GRAY)]
+
+    def adjust(self, right, up):
+        self.distance = min(200, max(20, self.distance + up))
+        self.cm = min(300, max(10, self.cm + right))
+
+    def points(self):
+        return [(x * self.width, y * self.height) for x, y in self.spots]
+
+    def explain(self, result, setup):
+        """結果を示す。もう一度測るなら True。"""
+        image = self.canvas()
+        if result is None:
+            self.lines(image, int(self.height * 0.40), [(text("acc_failed"), YELLOW), (text("acc_back"), WHITE)])
+        else:
+            self.lines(image, int(self.height * 0.05), [
+                (text("acc_done", count=result.shown, measured=result.measured), WHITE),
+                (text("acc_median", degrees=result.median_deg, cm=result.median_cm), GREEN),
+                (text("acc_p90", degrees=result.p90_deg, cm=result.p90_cm), GREEN),
+                (text("acc_spread", degrees=result.spread_deg), GRAY),
+                (text("acc_used", distance=setup.distance, width=setup.width), GRAY),
+            ])
+            self.draw_map(image, result.dots)
+            self.lines(image, int(self.height * 0.88), [(text("acc_map"), GRAY), (text("acc_back"), WHITE)])
+        return self.answer(image, (SPACE, ESC, *AGAIN_KEYS)) in AGAIN_KEYS
+
+    def draw_map(self, image, dots):
+        """画面を小さくした図に、見つめた場所と推定された場所を描く。"""
+        height = int(self.height * 0.50)
+        scale = height / self.screen[1]
+        left, top = (self.width - int(self.screen[0] * scale)) // 2, int(self.height * 0.35)
+        cv2.rectangle(image, (left, top), (self.width - left, top + height), GRAY, 1)
+        for target, guess in dots:
+            (x, y), end = ((int(left + p[0] * scale), int(top + p[1] * scale)) for p in (target, guess))
+            cv2.line(image, (x, y), end, GREEN, 2, cv2.LINE_AA)
+            cv2.circle(image, (x, y), 5, WHITE, -1, cv2.LINE_AA)
+
+    def run(self, done):
+        while self.introduce():
+            setup = accuracy.Setup(self.screen, self.distance, self.cm)
+            self.spots = accuracy.spots(np.random.default_rng())
+            seen = self.collect(accuracy.COUNT)
+            if seen is None:
+                return None
+            result = accuracy.summarize(
+                [(spot, [self.model.predict(f) for f in features], [self.model.eyes_closed(*pair) for pair in zip(features, blink)])
+                 for spot, features, blink in seen], setup)
+            if result is not None:
+                done(result, setup)
+            if not self.explain(result, setup):
+                return result and (result, setup)
+        return None
+
+
+def measure_accuracy(camera, tracker, screen, model, done):
+    """24 の点を見つめてもらって、視線の推定のずれを測る。測れるたびに done(結果, 条件) を呼ぶ。"""
+    window = _AccuracyScreen(camera, tracker, screen, model)
+    try:
+        return window.run(done)
+    finally:
+        _close_window(window.WINDOW)
+
+
 class Preview:
     WINDOW = "Eye Mouse"
     WIDTH = 360
-    BAR = 106
+    BAR = 128
     COLORS = {"gaze": GREEN, "fine": GREEN, "nod": YELLOW, "blink": GRAY, "manual": BLUE, "no_face": RED,
               "reset": GREEN, "paused": YELLOW, "clicked": YELLOW}
 
@@ -257,7 +357,7 @@ class Preview:
         show_app(not self._hidden)
 
     def show(self, frame, sample, mode, clicked, t, speed):
-        """押されたキーの意味を "" / "quit" / "calibrate" / "language" / "1"〜"9"（速さ）で返す。"""
+        """押されたキーの意味を "" / "quit" / "calibrate" / "accuracy" / "language" / "1"〜"9"（速さ）で返す。"""
         if self._hidden:
             cv2.waitKey(1)    # 窓がなくても OS からの連絡には応える。放っておくと「応答なし」とみなされる
             return ""
@@ -272,6 +372,7 @@ class Preview:
         draw_text(image, text("keys_1"), 10, view.shape[0] + 36, 14, GRAY)
         draw_text(image, text("keys_2"), 10, view.shape[0] + 58, 14, GRAY)
         draw_text(image, text("keys_3", speed=speed), 10, view.shape[0] + 80, 14, GRAY)
+        draw_text(image, text("keys_4"), 10, view.shape[0] + 102, 14, GRAY)
         if not self._opened:
             cv2.namedWindow(self.WINDOW, cv2.WINDOW_AUTOSIZE | cv2.WINDOW_GUI_NORMAL)
             cv2.moveWindow(self.WINDOW, self._screen[0] - self.WIDTH - 30, self._screen[1] - image.shape[0] - 120)
@@ -285,6 +386,8 @@ class Preview:
             return "language"
         if key in SPEED_KEYS:
             return chr(key)
+        if key in (ord("m"), ord("M")):
+            return "accuracy"
         return "calibrate" if key in (ord("c"), ord("C")) else ""
 
     def close(self):

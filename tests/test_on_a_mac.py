@@ -16,6 +16,7 @@ import Quartz
 import mac
 import main
 import ui
+from gaze import GazeModel
 from tests.test_gaze import SCREEN, look_at
 from tracker import FaceSample, FaceTracker, ensure_model
 
@@ -223,3 +224,40 @@ def test_the_whole_tool_from_calibration_to_quitting(monkeypatch, tmp_path, caps
     assert seen["clicks"] == 1
     assert np.hypot(*np.subtract(seen["cursor while hidden"], (width / 2, height / 2))) < 0.1 * width, seen
     assert code == 0
+
+
+def test_the_accuracy_can_be_measured_with_real_windows_and_keys(monkeypatch):
+    width, height = screen = mac.screen_size()
+    gaze, finished = [(width / 2, height / 2)], threading.Event()
+
+    class Person:
+        def process(self, frame, t):
+            features = look_at(gaze[0][0] / width * SCREEN[0], gaze[0][1] / height * SCREEN[1], n=1)[0]
+            return FaceSample(features, yaw=0.0, pitch=0.0, blink=0.2, eye_points=np.zeros((10, 2)))
+
+    class Dots(ui._AccuracyScreen):
+        MOVE_TIME, LOOK_TIME, ENOUGH = 0.05, 0.1, 2
+
+        def watch(self, point):
+            gaze[0] = self.on_screen(point)
+            return super().watch(point)
+
+    def user():
+        time.sleep(4)    # 全画面へ切り替わるのを待つ
+        for code in (126, 126, 126, 123, 123):    # ↑ 3 回、← 2 回
+            press((code, True, 0), (code, False, 0))
+            time.sleep(0.2)
+        press(*SPACE)
+        finished.wait(40)
+        time.sleep(1)
+        press(*SPACE)
+
+    monkeypatch.setattr(ui, "_AccuracyScreen", Dots)
+    points = [(x * width, y * height) for y in (0.1, 0.5, 0.9) for x in (0.1, 0.5, 0.9)]
+    model = GazeModel.fit(points, [look_at(x / width * SCREEN[0], y / height * SCREEN[1]) for x, y in points],
+                          [np.full(30, 0.2)] * 9, screen)
+    threading.Thread(target=user, daemon=True).start()
+    result, setup = ui.measure_accuracy(Camera(0), Person(), screen, model, lambda *a: finished.set())
+    print(result, setup, "screen width", mac.screen_width_cm())
+    assert (setup.distance, setup.width) == (63, (mac.screen_width_cm() or 34.0) - 2)
+    assert result.measured == 24 and result.median_deg < 2

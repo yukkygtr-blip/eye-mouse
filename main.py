@@ -1,10 +1,12 @@
 """視線でカーソルを動かし、うなずきでクリックする。"""
 import argparse
 import sys
+import time
 from pathlib import Path
 from time import monotonic as now
 
 import language
+from accuracy import save as save_accuracy
 from config import Settings
 from controller import NORMAL_SPEED, SPEEDS, CursorController
 from devices import (AccessError, Camera, CameraError, Hotkeys, Pointer, may_control, screen_size, stay_awake,
@@ -12,7 +14,7 @@ from devices import (AccessError, Camera, CameraError, Hotkeys, Pointer, may_con
 from gaze import GazeModel
 from language import text
 from tracker import FaceTracker, ModelError, ensure_model
-from ui import Preview, calibrate
+from ui import Preview, calibrate, measure_accuracy
 
 DATA_DIR = Path.home() / ".eye_mouse"
 
@@ -76,6 +78,17 @@ def _save_speed(path, speed):
         pass    # 残せなくても、今回の速さは変わる
 
 
+def _report(result, setup, calibration_path):
+    print()
+    print(text("acc_done", count=result.shown, measured=result.measured))
+    print(text("acc_median", degrees=result.median_deg, cm=result.median_cm))
+    print(text("acc_p90", degrees=result.p90_deg, cm=result.p90_cm))
+    print(text("acc_spread", degrees=result.spread_deg))
+    file = calibration_path.with_name("accuracy.csv")
+    if save_accuracy(file, result, setup, calibration_path.stat().st_mtime, time.time()):
+        print(text("saved_accuracy", file=file))
+
+
 def _follow(camera, tracker, gaze_model, calibration_path, screen):
     pointer, hotkeys = Pointer(), Hotkeys()
     control, preview = CursorController(Settings(), screen), Preview(screen)
@@ -115,6 +128,11 @@ def _follow(camera, tracker, gaze_model, calibration_path, screen):
                 if adjusted is not None:
                     gaze_model = adjusted
                     gaze_model.save(calibration_path)
+            if command == "accuracy":
+                preview.close()
+                measure_accuracy(camera, tracker, screen, gaze_model,
+                                 lambda result, setup: _report(result, setup, calibration_path))
+            if command in ("calibrate", "accuracy"):
                 control = CursorController(Settings(), screen)
                 control.set_speed(speed)
     finally:

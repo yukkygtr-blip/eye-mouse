@@ -42,6 +42,7 @@ The tool uses English or Japanese to match your system language. Press L on the 
 | Pause or resume | F9 (works in any app) |
 | Hide or show the preview window (the small one at the bottom right) | Shift+F9 (works in any app) |
 | Recalibrate | Click the preview window, then press C |
+| Measure the accuracy | Click the preview window, then press M |
 | Change the cursor speed | Click the preview window, then press 1 (slow) to 9 (fast). The default is 5 |
 | Switch between English and Japanese | Click the preview window, then press L |
 | Quit | Click the preview window, then press Q (on Windows, you can also close it with the X button) |
@@ -54,6 +55,18 @@ On a Mac, use control for Ctrl and option for Alt. On a MacBook, hold fn while p
 - The cursor speed applies both to moving with your eyes and to fine-tuning with your head. Your choice is remembered.
 - When you move your regular mouse, it takes priority and the tool rests for 1 second.
 
+## Measuring the accuracy
+
+Click the preview window and press M to measure how far off the gaze estimate is (about 1 minute).
+
+1. Set the distance from your eyes to the screen (↑↓) and the width of the screen (←→) to the values you measure with a ruler. The width starts with the value your computer reports, which can be wrong.
+2. Press Space, and look at each of the 24 dots as they appear around the screen.
+3. The result appears. The error of each dot is calculated as an angle seen from your eyes and in cm on the screen. You see the median and the p90 (90% of the dots are within this error).
+
+- This measures only the gaze estimate. In use, you can correct what remains with your head.
+- The dots are not the 9 calibration dots. Their places and order change every time.
+- Each result is added as a line to `accuracy.csv` in the `.eye_mouse` folder, with the time since calibration. Measure again later to see when you need to recalibrate.
+
 ## Troubleshooting
 
 - **The cursor is far off**: Light your face from the front, sit 50–70 cm (20–28 in) from the screen, and recalibrate. Do the same after moving your seat or the camera.
@@ -65,7 +78,7 @@ On a Mac, use control for Ctrl and option for Alt. On a MacBook, hold fn while p
 
 ## Limitations
 
-- With an ordinary webcam, the gaze estimate is off by about 2–4 cm (1–1.5 in) on the screen. For small buttons, fine-tune with your head.
+- With an ordinary webcam, a gaze estimate is typically off by about 2–4 cm (1–1.5 in) on the screen. This is a general guideline, not a measurement of this tool. To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
 - Only the main monitor is supported. Right-click, double-click, drag and scroll are not available.
 
 ## Privacy
@@ -74,7 +87,7 @@ Camera images are processed only on your PC. They are never saved or sent. The t
 
 MediaPipe, which detects your face, is fixed at version 0.10.32. **Please do not update it**: versions 1.0 and later send usage data to Google.
 
-The only things saved are your calibration, your language and speed choices, and the face detection model, all in the `.eye_mouse` folder in your home folder (on Windows, `C:\Users\<your name>\.eye_mouse`).
+The only things saved are your calibration, your accuracy results, your language and speed choices, and the face detection model, all in the `.eye_mouse` folder in your home folder (on Windows, `C:\Users\<your name>\.eye_mouse`).
 
 ## Development
 
