@@ -79,7 +79,7 @@ Click the preview window and press M to measure how far off the gaze estimate is
 
 ## Limitations
 
-- The gaze estimate is not exact. In the author's setup (one person, 45 cm from the screen), right after calibrating, the median error was about 2 cm (0.8 in), and 90% of the dots were within 4 cm (1.6 in). It grows over time and when you sit differently, so press C to recalibrate when you notice it. To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
+- The gaze estimate is not exact. In the author's setup (one person, 45 cm from the screen), the median error in two measurements right after calibrating was 2–3 cm (0.8–1.2 in), and 90% of the dots were within 4–6 cm (1.6–2.4 in). It grows over time and when you sit differently, so press C to recalibrate when you notice it. To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
 - Only the main monitor is supported. Right-click, double-click, drag and scroll are not available.
 
 ## Privacy
