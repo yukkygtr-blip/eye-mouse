@@ -18,7 +18,7 @@ On the GitHub page, choose Code > Download ZIP, and extract the ZIP before you b
 
 1. Install [Python 3.10 or later (64-bit)](https://www.python.org/downloads/). In the installer, tick "Add python.exe to PATH".
 2. Double-click `start.bat`. If you see "Windows protected your PC", choose More info > Run anyway. The first time, it downloads what it needs, including the face detection model (internet connection required).
-3. Look at each of the 9 dots as it appears to calibrate your gaze (about 20 seconds). The result is saved, so next time the tool starts right away.
+3. To calibrate your gaze, look at each of the 9 dots until the next one appears (about 10 seconds). The result is saved, so next time the tool starts right away.
 
 ### Mac
 
@@ -57,10 +57,10 @@ On a Mac, use control for Ctrl and option for Alt. On a MacBook, hold fn while p
 
 ## Measuring the accuracy
 
-Click the preview window and press M to measure how far off the gaze estimate is (about 1 minute).
+Click the preview window and press M to measure how far off the gaze estimate is (about 30 seconds).
 
 1. Set the distance from your eyes to the screen (↑↓) and the width of the screen (←→) to the values you measure with a ruler. The width starts with the value your computer reports, which can be wrong.
-2. Press Space, and look at each of the 24 dots as they appear around the screen.
+2. Press Space, and look at each of the 24 dots until the next one appears. If you look away early, that time is left out automatically.
 3. The result appears. The error of each dot is calculated as an angle seen from your eyes and in cm on the screen. You see the median and the p90 (90% of the dots are within this error).
 
 - This measures only the gaze estimate. In use, you can correct what remains with your head.
@@ -79,7 +79,7 @@ Click the preview window and press M to measure how far off the gaze estimate is
 
 ## Limitations
 
-- The gaze estimate is not exact. In the author's setup (one person, 45 cm from the screen), the median error was 4–5 cm (1.6–2 in), and 90% of the dots were within 7–9 cm (2.8–3.5 in). To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
+- The gaze estimate is not exact. In the author's setup (one person, 45 cm from the screen), right after calibrating, the median error was about 2 cm (0.8 in), and 90% of the dots were within 4 cm (1.6 in). It grows over time and when you sit differently, so press C to recalibrate when you notice it. To check your own setup, see "Measuring the accuracy" above. For small buttons, fine-tune with your head.
 - Only the main monitor is supported. Right-click, double-click, drag and scroll are not available.
 
 ## Privacy

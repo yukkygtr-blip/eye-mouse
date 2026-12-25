@@ -168,6 +168,7 @@ class CursorController:
             self._base, self._head_ref = self._position.copy(), head
             self._last_head = head
             self._far_since = None
+            self._mode_since = None    # 視線が落ち着いたかどうかは、動き出してから見直す
         if self._mode == "fine":
             self._forgive_drift(head)
             self._check_jump(t)

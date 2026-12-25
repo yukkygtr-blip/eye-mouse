@@ -27,7 +27,7 @@ class ModelError(Exception):
 
 @dataclass(frozen=True)
 class FaceSample:
-    features: np.ndarray    # 視線の先（右・下、cm）と、目の開き
+    features: np.ndarray    # 目の動き（右・下、cm）、目の開き、顔の向く先（右・下、cm）
     yaw: float              # 頭の向き。利用者の右が正（度）
     pitch: float            # 頭の向き。下が正（度）
     blink: float            # 0 = 開いている、1 = 閉じている
@@ -57,11 +57,7 @@ def make_sample(landmarks, matrix, shapes, width, height):
     def reach(angle):
         return distance * math.tan(np.clip(angle, -1.2, 1.2))
 
-    features = np.array([
-        right + reach(yaw + eye_right),
-        down + reach(pitch + eye_down),
-        np.mean(openings),
-    ])
+    features = np.array([reach(eye_right), reach(eye_down), np.mean(openings), right + reach(yaw), down + reach(pitch)])
     return FaceSample(features, math.degrees(yaw), math.degrees(pitch),
                       (shapes["eyeBlinkLeft"] + shapes["eyeBlinkRight"]) / 2, points[[i for eye in EYES for i in eye]],
                       (right, down, distance))

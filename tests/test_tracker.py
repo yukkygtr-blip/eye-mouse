@@ -49,9 +49,12 @@ def test_iris_and_head_move_the_gaze_the_same_way():
     base = sample().features
     # カメラの画像は鏡ではないので、利用者の右は画像の左
     assert sample(iris=(-0.1, 0)).features[0] > base[0] + 5
-    assert sample(yaw=10).features[0] > base[0] + 5
+    assert sample(yaw=10).features[3] > base[3] + 5
     assert sample(iris=(0, 0.1)).features[1] > base[1] + 5
-    assert sample(pitch=10).features[1] > base[1] + 5
+    assert sample(pitch=10).features[4] > base[4] + 5
+    # 目の動きと顔の向きは、互いに混ざらない
+    assert sample(yaw=10, pitch=10).features[:3] == pytest.approx(base[:3])
+    assert sample(iris=(-0.1, 0.1)).features[3:] == pytest.approx(base[3:])
 
 
 def test_the_position_of_the_head_is_reported_as_the_user_sees_it():

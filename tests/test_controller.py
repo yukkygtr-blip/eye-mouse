@@ -110,6 +110,16 @@ def test_cursor_stops_during_a_blink():
     assert desk.spread(2, 5) <= 5
 
 
+@pytest.mark.parametrize("start", [3.15, 3.2, 3.25, 3.3])
+def test_a_blink_on_the_way_to_a_new_spot_does_not_leave_the_cursor_short_of_it(start):
+    # 目を開いた直後は、開ききるまで推定が大きくずれている
+    def gaze(t):
+        opened = t - start - 0.2
+        return (400, 500) if t < 3 else (1400 - 300 * max(0, 1 - opened / 0.25), 500) if opened > 0 else (1400, 500)
+    desk = Desk(gaze, closed=between(start, start + 0.2)).run(5)
+    assert abs(desk.at(4.5)[0] - 1400) < 60
+
+
 @pytest.mark.parametrize("fps", [12, 30])
 def test_half_closed_eyes_around_a_blink_do_not_drag_the_cursor(fps, monkeypatch):
     # 閉じかけ・開きかけの間は、まばたきと判定されないまま視線の推定が大きく下へずれる

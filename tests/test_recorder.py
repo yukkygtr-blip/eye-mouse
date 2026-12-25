@@ -5,7 +5,7 @@ import numpy as np
 from recorder import Recorder
 from tracker import FaceSample
 
-SAMPLE = FaceSample(np.array([1.5, 4.25, 0.32]), 2.0, -1.0, 0.1, np.arange(20.0).reshape(10, 2), (0.5, 3.0, 45.0))
+SAMPLE = FaceSample(np.array([1.0, 1.25, 0.32, 0.5, 3.0]), 2.0, -1.0, 0.1, np.arange(20.0).reshape(10, 2), (0.5, 3.0, 45.0))
 
 
 def test_the_numbers_of_every_moment_are_written_and_kept(tmp_path):

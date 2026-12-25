@@ -22,6 +22,8 @@ def keys(monkeypatch):
     for name in ("namedWindow", "moveWindow", "resizeWindow", "setWindowProperty", "setMouseCallback", "imshow", "destroyWindow"):
         monkeypatch.setattr(cv2, name, lambda *a: None)
     monkeypatch.setattr(cv2, "getWindowProperty", lambda *a: 1.0)
+    monkeypatch.setattr(ui, "screen_width_cm", lambda: 34.0)
+
     def wait(ms):
         key = pressed.pop(0) if pressed else -1
         return ord(key) if isinstance(key, str) else key
@@ -163,6 +165,9 @@ def test_hiding_the_window_gives_the_keyboard_back_to_the_other_app(windows, mon
     assert shown == [False, True]
 
 
+REAL_TIMES = {name: getattr(ui._DotScreen, name) for name in ("MOVE_TIME", "LOOK_TIME", "ENOUGH")}
+
+
 # --- 精度の測定 ---
 
 class Person:
@@ -284,3 +289,29 @@ def test_what_was_recorded_before_cancelling_is_kept(keys, monkeypatch, model, t
     keys += [" ", 0, 0, "\x1b"]
     assert ui.measure_accuracy(person, person, SCREEN, model, lambda *a: None, Recorder(file)) is None
     assert len(file.read_text(encoding="utf-8").splitlines()) > 1
+
+
+@pytest.mark.parametrize("leave", [40, 34])
+def test_looking_back_to_the_center_too_early_does_not_spoil_the_calibration(leave, keys, monkeypatch):
+    """実際の記録では、点を 1 秒ほど見たあと、計測が終わる前に目が中央へ戻り、点より中央を長く見ていたこともあった。"""
+    class Glancing(Person):
+        def look(self, window, point):
+            super().look(window, point)
+            self.started = self.frames
+
+        def process(self, frame, t):
+            since = self.frames - getattr(self, "started", 0)
+            x, y = self.spot if 10 <= since < leave else (960, 540)
+            return FaceSample(look_at(x, y, n=1)[0], 0.0, 0.0, 0.2, np.zeros((10, 2)))
+
+    person, clock = Glancing(monkeypatch), itertools.count()
+    monkeypatch.setattr(ui, "time", SimpleNamespace(monotonic=lambda: next(clock) / 30))
+    for name, value in REAL_TIMES.items():
+        monkeypatch.setattr(ui._DotScreen, name, value)
+    keys.append(" ")
+    confirm = ui._CalibrationScreen.confirm
+    monkeypatch.setattr(ui._CalibrationScreen, "confirm", lambda *a: (keys.append(" "), confirm(*a))[1])
+    made = ui.calibrate(person, person, SCREEN)
+    assert person.frames < 9 * 35 + 30    # 十分に見つめたら、すぐ次の点へ進む（1 点あたり約 1 秒）
+    for x, y in ((300, 200), (1700, 900), (960, 540)):
+        assert np.hypot(*np.subtract(made.predict(look_at(x, y, n=1)[0]), (x, y))) < 100

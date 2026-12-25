@@ -12,7 +12,7 @@ import accuracy
 import language
 from controller import SPEEDS
 from devices import MAC, screen_width_cm, show_app, window_area
-from gaze import GazeModel
+from gaze import GazeModel, steady
 from language import text
 
 BACK, WHITE, GRAY = (32, 28, 26), (245, 245, 245), (150, 150, 150)
@@ -84,9 +84,10 @@ def _camera_view(frame, sample, width):
 class _DotScreen:
     """全画面に点を 1 つずつ出し、それを見つめている間の計測値を集める。"""
 
-    MOVE_TIME = 0.9     # 点が移ってから、計測を始めるまで
-    LOOK_TIME = 1.1     # 1 つの点を計測する時間
-    ENOUGH = 8          # 1 つの点に必要な計測の数
+    MOVE_TIME = 0.5     # 点が移ってから、計測を始めるまで
+    LOOK_TIME = 0.45    # 続けて見つめている時間がこれだけたまったら、次の点へ進む。長く待つと、目が点から離れてしまう
+    GIVE_UP = 2.0       # たまらなくても、点が移ってからこの時間で進む
+    ENOUGH = 8          # 1 つの点に必要な、見つめている間の計測の数
 
     def __init__(self, camera, tracker, screen, recorder=None):
         self.recorder = recorder
@@ -170,9 +171,10 @@ class _DotScreen:
         """最初の画面で矢印キーが押されたとき。"""
 
     def watch(self, point):
-        """1 つの点を見つめてもらい、計測値とまばたきの値を返す。中止なら None。"""
-        features, blink, elapsed, last = [], [], 0.0, None
-        while elapsed < self.MOVE_TIME + self.LOOK_TIME or len(features) < self.ENOUGH:
+        """1 つの点を見つめてもらい、その間の計測値とまばたきの値を返す。中止なら None。"""
+        features, blink, times, elapsed, last = [], [], [], 0.0, None
+        looking, looked = slice(0, 0), 0.0
+        while (looked < self.LOOK_TIME and elapsed < self.GIVE_UP) or looking.stop - looking.start < self.ENOUGH:
             _, sample, t = self.measure()
             if sample is not None and last is not None:
                 elapsed += min(t - last, 0.2)    # 顔が見えない間は、時間を進めない
@@ -181,10 +183,13 @@ class _DotScreen:
                 if elapsed >= self.MOVE_TIME:
                     features.append(sample.features)
                     blink.append(sample.blink)
+                    times.append(elapsed)
+                    looking = steady(features)
+                    looked = times[looking.stop - 1] - times[looking.start]
             last = t if sample is not None else None
             image = self.canvas()
             center = tuple(int(v) for v in point)
-            progress = min(1.0, max(0.0, elapsed - self.MOVE_TIME) / self.LOOK_TIME)
+            progress = min(1.0, looked / self.LOOK_TIME)
             radius = int(self.height * (0.035 - 0.02 * progress))
             cv2.circle(image, center, radius, YELLOW if progress == 0 else GREEN, 3, cv2.LINE_AA)
             cv2.circle(image, center, 6, WHITE, -1, cv2.LINE_AA)
@@ -192,7 +197,7 @@ class _DotScreen:
                 self.lines(image, int(self.height * 0.62), [(text("cal_turn"), RED)])
             if self.show(image) == ESC:
                 return None
-        return features, blink
+        return features[looking], blink[looking]
 
     def collect(self, count):
         """点を順に見つめてもらい、点ごとの (画面での位置, 計測値, まばたきの値) を返す。中止なら None。"""
@@ -250,7 +255,7 @@ class _CalibrationScreen(_DotScreen):
             seen = self.collect(9)
             if seen is None:
                 return None
-            model = GazeModel.fit(*zip(*seen), self.screen)
+            model = GazeModel.fit(*zip(*seen), self.screen, screen_width_cm())
             answer = self.confirm(model)
             if answer is None:
                 return None

@@ -4,7 +4,7 @@ import math
 import numpy as np
 import pytest
 
-from gaze import GazeModel
+from gaze import GazeModel, steady
 from tests.test_tracker import CALM, landmarks, rotation
 from tracker import make_sample
 
@@ -16,10 +16,10 @@ def look_at(x, y, n=30, noise=0.0, rng=None):
     """画面の (x, y) を見ている人の計測値をまねる。カメラは画面の上端中央、画面幅は 34 cm。"""
     a = (x / SCREEN[0] - 0.5) * 34 * 0.8 + 1.5
     b = y / SCREEN[1] * 19 * 0.6 + 4
-    f = np.array([a + 0.004 * a * b, b + 0.01 * a * a, 0.34 - 0.006 * b])
+    f = np.array([a + 0.004 * a * b, b + 0.01 * a * a, 0.34 - 0.006 * b, 0.5, 6.0])
     out = np.tile(f, (n, 1))
     if noise:
-        out += rng.normal(0, noise, out.shape) * np.array([1, 1, 0.01])
+        out += rng.normal(0, noise, out.shape) * np.array([1, 1, 0.01, 0, 0])
     return out
 
 
@@ -69,6 +69,69 @@ def test_moving_only_the_head_hardly_moves_the_estimate(seed):
         assert np.linalg.norm(estimate(turn) - estimate((0, 0))) < 0.08 * SCREEN[0]
 
 
+def webcam(x, y, pitch=-3.0, slouch=0.0, n=40, rng=None):
+    """本物のカメラでの記録に合わせた人。傾きも、点ごとのばらつきも、記録から求めた値。
+
+    縦の目の動きは小さく検出される。下を見るとまぶたが下がり、左右の動きも小さく検出される。顔の上下の向き（pitch、度）と位置（slouch、cm）の値は
+    座り方で変わるが、目の値はそれに合わせて変わらない。
+    """
+    rng = rng or np.random.default_rng(0)
+    x, y = x / SCREEN[0] - 0.5, y / SCREEN[1] - 0.5
+    opening = 0.325 - 0.07 * y
+    f = [20 * x * opening / 0.325 - 1 + rng.normal(0, 0.5), 4.4 * y - 3 + rng.normal(0, 0.35), opening + rng.normal(0, 0.007),
+         0.1, 6.4 + slouch + 36.5 * math.tan(math.radians(pitch))]
+    return np.tile(f, (n, 1)) + rng.normal(0, 1, (n, 5)) * (0.15, 0.1, 0.002, 0.03, 0.05)
+
+
+@pytest.mark.parametrize("pitch, slouch", [(-3, 0), (-1, 0.4), (-0.5, 1), (-5, -0.5)])
+def test_sitting_differently_after_the_calibration_does_not_shift_the_estimate(pitch, slouch):
+    """実際の記録では、調整のあとに顔の上下の値が 2 度変わっただけで、推定が約 14 cm ずれた。"""
+    gaps = []
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        calibration = [webcam(*p, pitch=-3 + rng.normal(0, 0.35), rng=rng) for p in POINTS]
+        model = GazeModel.fit(POINTS, calibration, [np.full(40, 0.2)] * 9, SCREEN)
+        targets = rng.uniform([0.05, 0.05], [0.95, 0.95], (24, 2)) * SCREEN
+        gaps.append(np.median([math.dist(np.mean([model.predict(f) for f in webcam(*t, pitch, slouch, 10, rng)], axis=0), t)
+                               for t in targets]) / SCREEN[0] * 34)
+    assert np.median(gaps) < 2.5 and max(gaps) < 5      # cm
+
+
+def test_half_hidden_eyes_do_not_pull_the_estimate_to_the_middle():
+    """下を見るとまぶたで目が隠れ、左右の動きが 3 割ほど小さく検出される（実際の記録でも、CG の顔でも同じ）。"""
+    def lowered(x, y):
+        opening = 0.37 - 0.1 * y / SCREEN[1]
+        return np.array([[-1 + 60 * (x / SCREEN[0] - 0.5) * opening, 4.4 * y / SCREEN[1] - 5, opening, 0.1, 4.5]] * 10)
+    model = GazeModel.fit(POINTS, [lowered(*p) for p in POINTS], [np.full(10, 0.2)] * 9, SCREEN)
+    for x in (150, 1770):
+        for y in (100, 1000):
+            assert abs(model.predict(lowered(x, y)[0])[0] - x) < 0.02 * SCREEN[0], (x, y)
+
+
+@pytest.mark.parametrize("arrive, leave", [(0, 45), (4, 45), (0, 24), (3, 28), (12, 45)])
+def test_only_the_time_spent_on_the_dot_is_used(arrive, leave):
+    """点に着く前と、計測が終わる前に画面の中央へ目を戻したあとは使わない。"""
+    rng = np.random.default_rng(0)
+    dot, center = webcam(154, 86, n=45, rng=rng), webcam(960, 540, n=45, rng=rng)
+    seen = center.copy()
+    seen[arrive:leave] = dot[arrive:leave]
+    part = steady(seen)
+    assert arrive <= part.start + 2 and part.stop - 2 <= leave      # 境目の 2 コマまでは混ざってよい
+    assert part.stop - part.start >= leave - arrive - 4
+
+
+def test_leaving_up_and_down_is_noticed_too():
+    rng = np.random.default_rng(0)
+    seen = np.concatenate([webcam(960, 86, n=30, rng=rng), webcam(960, 540, n=15, rng=rng)])
+    assert steady(seen).stop <= 32
+
+
+@pytest.mark.parametrize("noise", [0.0, 0.3, 1.0])
+def test_a_shaky_picture_is_not_mistaken_for_eye_movements(noise):
+    part = steady(look_at(960, 540, n=45, noise=noise, rng=np.random.default_rng(0)))
+    assert part.stop - part.start >= 30
+
+
 def test_reported_error_grows_when_the_user_did_not_look_at_the_points():
     rng = np.random.default_rng(0)
     order = rng.permutation(9)
@@ -78,21 +141,19 @@ def test_reported_error_grows_when_the_user_did_not_look_at_the_points():
 
 
 def test_reported_error_is_close_to_what_the_user_will_see():
-    # 下を見るとまぶたで目が隠れ、左右の動きが小さく測られる（CG の顔で確認した傾向）
-    rng = np.random.default_rng(1)
-    def squinting(x, y, n):
-        f = look_at(x, y, n=n, noise=1.0, rng=rng)
-        f[:, 0] *= 1.3 - 0.7 * y / SCREEN[1]
-        return f
-    model = GazeModel.fit(POINTS, [squinting(*p, 30) for p in POINTS], [np.full(30, 0.2)] * 9, SCREEN)
-    targets = rng.uniform([0.05, 0.05], [0.95, 0.95], (200, 2)) * SCREEN
-    seen = np.mean([math.dist(model.predict(squinting(*t, 1)[0]), t) for t in targets])
-    assert model.error == pytest.approx(seen, rel=0.3)
+    told, seen = [], []
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        model = GazeModel.fit(POINTS, [webcam(*p, rng=rng) for p in POINTS], [np.full(40, 0.2)] * 9, SCREEN)
+        targets = rng.uniform([0.05, 0.05], [0.95, 0.95], (24, 2)) * SCREEN
+        told.append(model.error)
+        seen += [math.dist(np.mean([model.predict(f) for f in webcam(*t, n=10, rng=rng)], axis=0), t) for t in targets]
+    assert np.mean(told) == pytest.approx(np.mean(seen), rel=0.15)
 
 
 def test_prediction_never_leaves_the_screen():
     model = fit()
-    for f in (np.full(3, 1e3), np.full(3, -1e3)):
+    for f in (np.full(5, 1e3), np.full(5, -1e3)):
         x, y = model.predict(f)
         assert 0 <= x <= SCREEN[0] - 1 and 0 <= y <= SCREEN[1] - 1
 

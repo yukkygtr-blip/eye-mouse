@@ -11,7 +11,8 @@ class Recorder:
         self.file, self.rows = file, []
 
     def add(self, kind, target, elapsed, sample):
-        numbers = (*sample.features, sample.yaw, sample.pitch, sample.blink, *sample.head, *sample.eye_points.ravel())
+        eye_right, eye_down, opening, face_right, face_down = sample.features
+        numbers = (eye_right + face_right, eye_down + face_down, opening, sample.yaw, sample.pitch, sample.blink, *sample.head, *sample.eye_points.ravel())
         self.rows.append((f"{time.time():.3f}", kind, round(target[0]), round(target[1]), f"{elapsed:.3f}",
                           *(f"{number:.5g}" for number in numbers)))
 
